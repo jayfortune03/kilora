@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -6,7 +6,9 @@ import { Button, Dialog, Portal, Text, useTheme } from 'react-native-paper';
 import { RideStats } from '@/src/components/RideStats';
 import { RouteMap } from '@/src/components/RouteMap';
 import { Screen } from '@/src/components/Screen';
+import { useRidePlaces } from '@/src/components/useRidePlaces';
 import { summarizeRide } from '@/src/domain/ride';
+import { describeRideRoute } from '@/src/domain/ride-history';
 import { useAppStore } from '@/src/store/app.store';
 import { CARD_SHADOW, RADII, SPACING } from '@/src/theme/theme';
 
@@ -17,6 +19,7 @@ export default function RideDetailScreen() {
   const ride = useAppStore((state) => state.rides.find((item) => item.id === id));
   const deleteRide = useAppStore((state) => state.deleteRide);
   const [deleteVisible, setDeleteVisible] = useState(false);
+  useRidePlaces(useMemo(() => ride ? [ride] : [], [ride]));
   const muted = { color: theme.colors.onSurfaceVariant };
 
   if (!ride) return (
@@ -34,7 +37,12 @@ export default function RideDetailScreen() {
       <Text accessibilityRole="header" variant="headlineSmall">Ride {ride.motorcycleName}</Text>
       <Text variant="bodyMedium" style={muted}>{date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} – {new Date(ride.endedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}{ride.shared ? ' · Kendaraan bersama' : ''}</Text>
 
-      <RouteMap points={ride.points} style={styles.map} />
+      <View style={styles.route}>
+        <MaterialCommunityIcons name="map-marker-path" size={18} color={theme.colors.primary} />
+        <Text variant="titleSmall" style={styles.routeText}>{describeRideRoute(ride)}</Text>
+      </View>
+
+      {ride.points.length > 0 ? <RouteMap points={ride.points} style={styles.map} /> : <Text variant="bodySmall" style={muted}>Peta rute hanya tersimpan di HP yang merekam ride ini.</Text>}
 
       <View style={[styles.surface, CARD_SHADOW, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
         <RideStats summary={summarizeRide(ride, ride.endedAt)} />
@@ -69,7 +77,9 @@ const styles = StyleSheet.create({
   back: { alignSelf: 'flex-start', marginLeft: -SPACING.sm, marginBottom: SPACING.md },
   button: { minHeight: SPACING.touch },
   eyebrow: { letterSpacing: 1.2, marginBottom: SPACING.xs },
-  map: { height: 300, marginTop: SPACING.xl },
+  route: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.md },
+  routeText: { flex: 1, minWidth: 0 },
+  map: { height: 300, marginTop: SPACING.lg },
   surface: { borderWidth: 1, borderRadius: RADII.card, padding: SPACING.xl, marginTop: SPACING.lg, gap: SPACING.lg },
   odometer: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   delete: { alignSelf: 'flex-start', marginTop: SPACING.lg },

@@ -2,7 +2,7 @@ import ky, { HTTPError, NetworkError, TimeoutError } from 'ky';
 import { authPayloadSchema, type AuthCredentials, type AuthMode, type AuthPayload } from './contracts';
 import { ApiClientError } from './errors';
 
-export type ApiMethod = 'GET' | 'POST' | 'DELETE';
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export type ApiUpload = { readonly body: Blob; readonly contentType: string };
 
 type AuthenticatedRequest = {

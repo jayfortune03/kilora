@@ -3,17 +3,22 @@ import {
   conditionReportSchema,
   conditionReportRequestSchema,
   conditionReportsSchema,
+  garageBackupResponseSchema,
+  garageBackupSavedSchema,
   importMotorcycleResponseSchema,
   motorcycleInvitationRequestSchema,
   motorcycleInvitationResponseSchema,
   motorcyclePhotoSchema,
   motorcyclePhotosSchema,
+  profileRequestSchema,
+  profileSchema,
   pushDeviceRequestSchema,
   pushDeviceResponseSchema,
   remoteMotorcyclesSchema,
   rideRequestSchema,
   rideResponseSchema,
   sharedInvitationsSchema,
+  type AccountProfile,
   type ConditionReport,
   type ConditionReportRequest,
   type MotorcyclePhoto,
@@ -111,6 +116,30 @@ export class AccountApi implements AccountMotorcycleApi {
 
   async deletePhoto(motorcycleId: string, photoId: string): Promise<void> {
     await this.session.request({ path: `motorcycles/${motorcycleId}/photos/${photoId}`, method: 'DELETE' });
+  }
+
+  async getProfile(): Promise<AccountProfile> {
+    return profileSchema.parse(await this.session.request({ path: 'profile', method: 'GET' }));
+  }
+
+  async updateProfile(displayName: string): Promise<AccountProfile> {
+    return profileSchema.parse(await this.session.request({ path: 'profile', method: 'PUT', json: profileRequestSchema.parse({ displayName }) }));
+  }
+
+  async uploadAvatar(body: Blob, contentType: PhotoContentType): Promise<AccountProfile> {
+    return profileSchema.parse(await this.session.request({ path: 'profile/avatar', method: 'PUT', upload: { body, contentType } }));
+  }
+
+  async deleteAvatar(): Promise<void> {
+    await this.session.request({ path: 'profile/avatar', method: 'DELETE' });
+  }
+
+  async getGarageBackup() {
+    return garageBackupResponseSchema.parse(await this.session.request({ path: 'garage-backup', method: 'GET' })).backup;
+  }
+
+  async saveGarageBackup(schemaVersion: number, data: unknown): Promise<string> {
+    return garageBackupSavedSchema.parse(await this.session.request({ path: 'garage-backup', method: 'PUT', json: { schemaVersion, data } })).updatedAt;
   }
 
   async registerPushDevice(token: string): Promise<string> {

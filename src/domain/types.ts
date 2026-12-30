@@ -114,6 +114,10 @@ export type OilReminderPreference = {
 export interface UserPreferences {
   themeMode: ThemeMode;
   useMotorcycleAccent: boolean;
+  /** Only applies while signed in: show account vehicles without the on-device garage. Nothing is deleted. */
+  hideLocalGarage: boolean;
+  /** Set by the first save or restore; absent means vehicle data is not synced to an account. */
+  garageSync?: { accountId: string; updatedAt: string };
   autoTrack: boolean;
   oilReminders: Record<string, OilReminderPreference>;
 }

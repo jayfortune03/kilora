@@ -35,11 +35,15 @@ bike-maintenance/
 | Maintenance status | `src/domain/maintenance-calculator.ts` → `src/components/maintenance-card-model.ts` | Status is derived, never persisted |
 | Persisted data shape | `src/store/app.store.ts` + `src/storage/migrations.ts` | Bump `CURRENT_SCHEMA_VERSION` and add a migration step |
 | GPS ride | `src/services/ride-tracking.ts`, `src/domain/ride.ts`, `app/ride/` | Background task registered by side-effect import in `app/_layout.tsx` |
+| Ride history | `src/components/RideHistory.tsx`, `src/domain/ride-history.ts`, `src/services/ride-places.ts` | Per month on the Ride screen; area names from the phone geocoder, compass direction as fallback |
 | Auto trips | `src/services/auto-trip.ts`, `src/domain/auto-trip.ts`, `app/ride/pending.tsx` | Opt-in in Settings; trips queue as `pendingTrips` until a vehicle is confirmed |
 | Vehicle types / car | `src/domain/vehicle.ts`, `src/data/maintenance/templates.ts` | `type: 'car'` gets the car template and icon |
 | Photo color | `src/services/photo-color.ts` -> `src/domain/vehicle-color.ts` | Auto-applied on add, suggestion on edit |
 | Glass look | `src/theme/theme.ts` (`glassColors`, `backdropColors`), `src/components/Glass.tsx` | |
-| Shared garage | `src/auth/useSharedMotorcycles.ts`, `app/shared/[id].tsx` | Remote data stays in component state |
+| Shared garage | `src/auth/useSharedMotorcycles.ts`, `src/auth/useLiveRefresh.ts`, `src/components/AccountVehicles.tsx`, `app/shared/[id].tsx` | Remote data stays in component state; focused screens re-sync every 30 s, on push and on foreground |
+| Account tab | `app/(tabs)/account.tsx`, `app/account/` | Login entry, `hideLocalGarage` switch, link to the `/settings` stack screen |
+| Vehicle data sync | `src/domain/garage-backup.ts`, `src/services/garage-sync.ts`, `src/components/GarageSync.tsx`, `app/account/backup.tsx` | One private copy per account; starts after the first save or restore; reminders, photos and GPS points stay on the phone |
+| Persist cost during rides | `src/storage/track-persist.ts` | Track-only updates write at most every 15 s |
 | Reminders | `src/services/reminder-coordinator.ts` | Notification + calendar with rollback |
 | Tabs / center button | `app/(tabs)/_layout.tsx`, `src/components/SwipeTabPager.tsx` | Floating glass capsule; lens reads the pager's shared position |
 | Branding assets | `assets/branding/`, `ios/MotorCare/Images.xcassets/` | `tests/branding.test.ts` checks PNG format (App Store icon must be RGB, no alpha) |
@@ -59,7 +63,7 @@ bike-maintenance/
 - Path alias `@/` = repo root. Platform splits via `*.web.ts(x)` (storage adapter, RouteMap, refresh token storage).
 - UI copy is Indonesian; strings live inline in components.
 - UI never calls MMKV, calendar, location or file system directly; go through `src/services` or the store. Exceptions live in `src/components/AGENTS.md` (notification observers, image pickers).
-- Persisted schema is v5 (`autoTrack`, `autoTrip`, `pendingTrips`).
+- Persisted schema is v6 (`preferences.hideLocalGarage`; read it through `useLocalGarageVisible`).
 - Select from the store with narrow selectors; derived arrays use `useShallow`.
 - Persisted shape changes require a new step in `migrations.ts`, a `tests/migrations.test.ts` case, and the store `partialize` list.
 - Local vs shared motorcycles are separate worlds: shared ones (`RemoteMotorcycle`) are never written into `useAppStore`.
@@ -70,6 +74,8 @@ bike-maintenance/
 - Do not persist derived maintenance status.
 - Do not hardcode colors in screens; use `theme.colors.*` or `panelColors`. Amber accent is for actions only; status uses `maintenanceStatusColors`.
 - Do not put Ride inside the tab pager.
+- Do not run the ride and auto-trip location tasks together: expo-location on Android shares one last-timestamp between tasks and drops fixes.
+- Do not use MapLibre's location puck or `trackUserLocation` on the live ride map; it runs a second GPS client and overheats phones.
 - Do not change existing `MOTORCYCLE_COLORS` values; saved vehicles match the palette by value.
 - Do not use real blur on cards; only floating chrome blurs, and never on Android.
 - Do not add a backend dependency for core local features; account features must fail soft (local garage keeps working).
@@ -94,5 +100,7 @@ bunx eas-cli@latest build --platform android --profile preview --non-interactive
 - `RouteMap` uses MapLibre with free OpenFreeMap tiles (no API key); web uses `RouteSketch`.
 - `EXPO_PUBLIC_API_BASE_URL` must be HTTPS except localhost/10.0.2.2; it includes the `/api/v1` prefix.
 - `android/` and `ios/` are committed, so EAS uses them as-is: app.json changes (name, icons, plugins, permissions) only ship after prebuild.
+- The launcher icon comes from `mipmap-anydpi-v26` only. Do not add `mipmap-anydpi-v33`: prebuild never updates it, so Android 13+ keeps showing whatever it points to.
+- Android push needs a Firebase `google-services.json` plus `android.googleServicesFile` in app.json; neither exists yet, so push registration fails.
 - `npx eas-cli` fails locally on an npm cache permission error; use `bunx eas-cli`.
 - EAS env `preview` holds `EXPO_PUBLIC_API_BASE_URL`; app version is remote (`appVersionSource: remote`).

@@ -8,6 +8,7 @@ import { BarlowSemiCondensed_600SemiBold, BarlowSemiCondensed_700Bold, useFonts 
 import { useAppStore, selectActiveMotorcycle } from '@/src/store/app.store';
 import { getAppTheme } from '@/src/theme/theme';
 import { useReducedMotion } from 'react-native-reanimated';
+import { GarageSync } from '@/src/components/GarageSync';
 import { NotificationObserver } from '@/src/components/NotificationObserver';
 import { RemotePushRegistration } from '@/src/components/RemotePushRegistration';
 import { AuthProvider } from '@/src/auth/AuthProvider';
@@ -45,6 +46,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'slide_from_right', contentStyle: { backgroundColor: theme.colors.background } }} />
         <NotificationObserver />
         <RemotePushRegistration />
+        <GarageSync />
       </AuthProvider>
     </PaperProvider>
   );

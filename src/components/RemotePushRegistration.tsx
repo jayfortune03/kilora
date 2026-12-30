@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { Snackbar } from 'react-native-paper';
@@ -8,32 +8,37 @@ import { registerRemotePushDevice, registerRemotePushToken } from '@/src/service
 
 export function RemotePushRegistration() {
   const session = useAuthSnapshot();
+  const accountId = session.status === 'signed-in' ? session.user.id : undefined;
   const [failedAccountId, setFailedAccountId] = useState<string>();
+  const warnedAccountId = useRef<string>(undefined);
 
   useEffect(() => {
-    if (session.status !== 'signed-in' || Platform.OS === 'web') {
-      return;
-    }
-    const accountId = session.user.id;
+    if (!accountId || Platform.OS === 'web') return;
     let active = true;
+    let registered = false;
+    // Retried on every return to the app, so warn once per launch instead of each time.
     const reportFailure = (error: unknown) => {
       if (!active || authSession.accountId !== accountId) return;
-      if (error instanceof Error) setFailedAccountId(accountId);
-      else throw error;
+      if (!(error instanceof Error)) throw error;
+      console.warn('Remote push registration failed.', error.message);
+      if (warnedAccountId.current === accountId) return;
+      warnedAccountId.current = accountId;
+      setFailedAccountId(accountId);
     };
-    const register = () => registerRemotePushDevice(accountApi).then(() => {
+    const register = () => registerRemotePushDevice(accountApi).then((result) => {
+      registered = result === 'registered';
       if (active && authSession.accountId === accountId) setFailedAccountId(undefined);
     }).catch(reportFailure);
     void register();
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && authSession.accountId === accountId) void register();
+      if (state === 'active' && !registered && authSession.accountId === accountId) void register();
     });
     const subscription = Notifications.addPushTokenListener((token) => {
       if (authSession.accountId === accountId) void registerRemotePushToken(accountApi, token).catch(reportFailure);
     });
     return () => { active = false; appStateSubscription.remove(); subscription.remove(); };
-  }, [session]);
+  }, [accountId]);
 
-  const warningVisible = session.status === 'signed-in' && failedAccountId === session.user.id;
-  return <Snackbar visible={warningVisible} onDismiss={() => setFailedAccountId(undefined)} duration={6000}>Notifikasi laporan bersama belum aktif. Periksa izin dan koneksi.</Snackbar>;
+  const warningVisible = accountId !== undefined && failedAccountId === accountId;
+  return <Snackbar visible={warningVisible} onDismiss={() => setFailedAccountId(undefined)} duration={6000}>Notifikasi kendaraan bersama belum tersambung ke server. Izin HP sudah aktif, nanti dicoba lagi otomatis.</Snackbar>;
 }

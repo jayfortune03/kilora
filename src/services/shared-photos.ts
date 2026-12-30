@@ -21,10 +21,14 @@ export function sharedPhotoErrorMessage(error: unknown): string | undefined {
   return 'Foto belum dapat diproses. Coba lagi.';
 }
 
-export async function uploadSharedPhoto(motorcycleId: string, asset: ImagePickerAsset): Promise<void> {
+export async function readPhotoAsset(asset: ImagePickerAsset) {
   const contentType = contentTypeOf(asset);
-  const blob = await (await fetch(asset.uri)).blob();
-  const byteSize = blob.size;
-  if (byteSize > PHOTO_MAX_BYTES) throw new Error('Ukuran foto maksimal 10 MB.');
-  await accountApi.uploadPhoto(motorcycleId, blob, contentType);
+  const body = await (await fetch(asset.uri)).blob();
+  if (body.size > PHOTO_MAX_BYTES) throw new Error('Ukuran foto maksimal 10 MB.');
+  return { body, contentType };
+}
+
+export async function uploadSharedPhoto(motorcycleId: string, asset: ImagePickerAsset): Promise<void> {
+  const { body, contentType } = await readPhotoAsset(asset);
+  await accountApi.uploadPhoto(motorcycleId, body, contentType);
 }

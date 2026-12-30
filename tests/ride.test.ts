@@ -23,6 +23,12 @@ describe('ride tracking', () => {
     expect(ride.distanceMeters).toBeCloseTo(100, 0);
   });
 
+  it('records weak-GPS fixes only once the move exceeds their error', () => {
+    const ride = appendRidePoints(emptyRide, [point(0, 0, 50), point(20, 4, 50), point(60, 8, 50)]);
+    expect(ride.points).toHaveLength(2);
+    expect(ride.distanceMeters).toBeCloseTo(60, 0);
+  });
+
   it('continues from the last accepted point across batches', () => {
     const first = appendRidePoints(emptyRide, [point(0, 0), point(100, 10)]);
     const second = appendRidePoints(first, [point(250, 20)]);

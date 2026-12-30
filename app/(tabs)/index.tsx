@@ -4,6 +4,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button, Text, useTheme } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useShallow } from 'zustand/react/shallow';
+import { useLocalGarageVisible } from '@/src/auth/useLocalGarageVisible';
+import { useSharedMotorcycles } from '@/src/auth/useSharedMotorcycles';
+import { AccountVehicles } from '@/src/components/AccountVehicles';
 import { EmptyState } from '@/src/components/EmptyState';
 import { MaintenanceCard } from '@/src/components/MaintenanceCard';
 import { MotorcyclePickerModal } from '@/src/components/MotorcyclePickerModal';
@@ -26,7 +29,10 @@ export default function HomeScreen() {
   const theme = useTheme();
   const motorcycles = useAppStore((state) => state.motorcycles);
   const activeId = useAppStore((state) => state.activeMotorcycleId);
-  const motorcycle = useAppStore(selectActiveMotorcycle);
+  const account = useSharedMotorcycles();
+  const localVisible = useLocalGarageVisible();
+  const activeMotorcycle = useAppStore(selectActiveMotorcycle);
+  const motorcycle = localVisible ? activeMotorcycle : undefined;
   const rules = useAppStore(useShallow((state) => state.maintenanceRules.filter((rule) => rule.motorcycleId === state.activeMotorcycleId && rule.enabled)));
   const logs = useAppStore(useShallow((state) => state.maintenanceLogs.filter((log) => log.motorcycleId === state.activeMotorcycleId)));
   const setActive = useAppStore((state) => state.setActiveMotorcycle);
@@ -45,6 +51,38 @@ export default function HomeScreen() {
   const otherAttention = attention.filter((rule) => rule.type !== 'engine-oil');
   const surface = [styles.surface, CARD_SHADOW, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }];
   const muted = { color: theme.colors.onSurfaceVariant };
+
+  const pendingBanner = pendingTripCount > 0 ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${pendingTripCount} perjalanan menunggu konfirmasi kendaraan`}
+      onPress={() => router.push('/ride/pending')}
+      style={({ pressed }) => [styles.pendingBanner, { backgroundColor: theme.colors.primaryContainer, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <MaterialCommunityIcons name="map-marker-question-outline" size={22} color={theme.colors.onPrimaryContainer} />
+      <Text variant="titleSmall" style={[styles.copy, { color: theme.colors.onPrimaryContainer }]}>{pendingTripCount} perjalanan menunggu: pakai kendaraan apa?</Text>
+      <MaterialCommunityIcons name="chevron-right" size={22} color={theme.colors.onPrimaryContainer} />
+    </Pressable>
+  ) : null;
+
+  if (!motorcycle && account.signedIn && (account.motorcycles.length > 0 || !localVisible)) {
+    return (
+      <Screen>
+        <ScreenHeader icon="view-dashboard-outline" title="Ringkasan" description="Kendaraan dari akun kamu." />
+        {pendingBanner}
+        {account.motorcycles.length === 0 && !account.message ? (
+          <View style={surface}>
+            <EmptyState
+              icon="garage-open-variant"
+              title={account.loading ? 'Memuat kendaraan akun' : 'Belum ada kendaraan di akun'}
+              description="Tambah kendaraan ke akun, atau aktifkan lagi garasi lokal di tab Akun."
+            />
+          </View>
+        ) : null}
+        <AccountVehicles account={account} canAdd />
+      </Screen>
+    );
+  }
 
   if (!motorcycle) {
     return (
@@ -76,18 +114,7 @@ export default function HomeScreen() {
     <Screen>
       <ScreenHeader icon="view-dashboard-outline" title="Ringkasan" description="Cek kondisi kendaraan sebelum berangkat." />
       <MotorcycleSelector motorcycle={motorcycle} onPress={() => setPickerVisible(true)} />
-      {pendingTripCount > 0 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${pendingTripCount} perjalanan menunggu konfirmasi kendaraan`}
-          onPress={() => router.push('/ride/pending')}
-          style={({ pressed }) => [styles.pendingBanner, { backgroundColor: theme.colors.primaryContainer, opacity: pressed ? 0.8 : 1 }]}
-        >
-          <MaterialCommunityIcons name="map-marker-question-outline" size={22} color={theme.colors.onPrimaryContainer} />
-          <Text variant="titleSmall" style={[styles.copy, { color: theme.colors.onPrimaryContainer }]}>{pendingTripCount} perjalanan menunggu: pakai kendaraan apa?</Text>
-          <MaterialCommunityIcons name="chevron-right" size={22} color={theme.colors.onPrimaryContainer} />
-        </Pressable>
-      ) : null}
+      {pendingBanner}
 
       <View style={[styles.hero, { backgroundColor: panel.surface, borderColor: panel.border }]}>
         <View style={[styles.healthPill, { backgroundColor: panel.line }]}>
@@ -133,6 +160,8 @@ export default function HomeScreen() {
         </Button>
       </View>
 
+      <AccountVehicles account={account} />
+
       <SectionTitle description="Selesaikan atau atur pengingatnya dari sini.">Prioritas berikutnya</SectionTitle>
       {oilRule ? (
         <View style={styles.oilStack}>
@@ -172,7 +201,7 @@ export default function HomeScreen() {
 
       {recentRides.length > 0 ? (
         <>
-          <SectionTitle>Ride terakhir</SectionTitle>
+          <SectionTitle action="Riwayat" onAction={() => router.push('/ride')}>Ride terakhir</SectionTitle>
           <View style={[surface, styles.logList]}>
             {recentRides.map((ride, index) => {
               const summary = summarizeRide(ride, ride.endedAt);

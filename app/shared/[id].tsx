@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as z from 'zod';
-import { AppState, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useIsFocused } from '@react-navigation/native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, HelperText, IconButton, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ConditionReport, RemoteMotorcycle } from '@/src/auth/contracts';
@@ -11,6 +10,7 @@ import { motorcycleInvitationRequestSchema } from '@/src/auth/contracts';
 import { useAuthSnapshot } from '@/src/auth/AuthProvider';
 import { ApiClientError, SessionExpiredError, StaleSessionError } from '@/src/auth/errors';
 import { accountApi, authSession } from '@/src/auth/runtime';
+import { useLiveRefresh } from '@/src/auth/useLiveRefresh';
 import { Screen } from '@/src/components/Screen';
 import { SectionTitle } from '@/src/components/SectionTitle';
 import { SegmentedBar } from '@/src/components/SegmentedBar';
@@ -25,7 +25,6 @@ const fuelOptions = [0, 1, 2, 3, 4, 5, 6] as const;
 export default function SharedMotorcycleScreen() {
   const { id, reportId } = useLocalSearchParams<{ id: string; reportId?: string }>();
   const router = useRouter();
-  const isFocused = useIsFocused();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const session = useAuthSnapshot();
@@ -59,12 +58,14 @@ export default function SharedMotorcycleScreen() {
   };
 
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (session.status !== 'signed-in') return;
     const accountId = session.user.id;
     const currentRequest = ++request.current;
-    setLoading(true);
-    setLoadError('');
+    if (!silent) {
+      setLoading(true);
+      setLoadError('');
+    }
     try {
       const motorcycles = await accountApi.listMotorcycles();
       if (currentRequest !== request.current || authSession.accountId !== accountId) return;
@@ -79,29 +80,23 @@ export default function SharedMotorcycleScreen() {
       if (currentRequest !== request.current || authSession.accountId !== accountId) return;
       setMotorcycle(authorized);
       setReports(nextReports);
+      setLoadError('');
       if (reportId && !nextReports.some((report) => report.id === reportId)) setNotice('Laporan dari notifikasi tidak lagi tersedia dalam riwayat terbaru.');
     } catch (error) {
       if (currentRequest !== request.current || authSession.accountId !== accountId || error instanceof StaleSessionError || error instanceof SessionExpiredError) return;
-      if (error instanceof ApiClientError || error instanceof z.ZodError) setLoadError(error instanceof ApiClientError && error.kind === 'network' ? 'Riwayat bersama belum dapat dijangkau. Coba lagi.' : 'Riwayat bersama belum dapat dimuat.');
-      else throw error;
+      if (!(error instanceof ApiClientError || error instanceof z.ZodError)) throw error;
+      if (!silent) setLoadError(error instanceof ApiClientError && error.kind === 'network' ? 'Riwayat bersama belum dapat dijangkau. Coba lagi.' : 'Riwayat bersama belum dapat dimuat.');
     } finally {
       if (currentRequest === request.current && authSession.accountId === accountId) setLoading(false);
     }
   }, [id, reportId, session]);
 
-  useFocusEffect(useCallback(() => {
-    void refresh();
-    return () => { ++request.current; };
-  }, [refresh]));
+  const cancel = useCallback(() => { ++request.current; }, []);
+  useLiveRefresh(refresh, cancel);
 
   useEffect(() => {
-    if (session.status === 'signed-out' || session.status === 'unavailable') router.replace('/account');
+    if (session.status === 'signed-out' || session.status === 'unavailable') router.dismissTo('/account');
   }, [router, session.status]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active' && isFocused) void refresh(); });
-    return () => subscription.remove();
-  }, [isFocused, refresh]);
 
   const saveReport = async () => {
     const odometerKm = parseIntegerInput(odometer);

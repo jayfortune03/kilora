@@ -25,10 +25,13 @@ export interface Ride extends ActiveRide {
   endedAt: string;
   odometerAddedKm: number;
   createdAt: string;
+  /** Area names, absent until the phone's geocoder has resolved them. */
+  startPlace?: string;
+  destinationPlace?: string;
 }
 
 export const RIDE_FILTER = {
-  maxAccuracyMeters: 35,
+  maxAccuracyMeters: 60,
   minStepMeters: 12,
   maxSpeedKmh: 250,
 } as const;
@@ -44,6 +47,7 @@ export function distanceBetweenMeters(a: RidePoint, b: RidePoint): number {
 }
 
 // GPS fixes jitter while stopped and occasionally jump; drop inaccurate, too-close, and impossible-speed fixes.
+// Phones with a weak GPS often report 40-60 m accuracy, so those fixes count once the move clearly exceeds the error.
 export function appendRidePoints<T extends RideTrack>(ride: T, incoming: readonly RidePoint[]): T {
   let { points, distanceMeters, maxSpeedKmh } = ride;
   let last = points.at(-1);
@@ -58,7 +62,7 @@ export function appendRidePoints<T extends RideTrack>(ride: T, incoming: readonl
     const seconds = (point.timestamp - last.timestamp) / 1000;
     if (seconds <= 0) continue;
     const step = distanceBetweenMeters(last, point);
-    if (step < RIDE_FILTER.minStepMeters) continue;
+    if (step < Math.max(RIDE_FILTER.minStepMeters, (point.accuracy ?? 0) / 2)) continue;
     const speedKmh = (step / seconds) * 3.6;
     if (speedKmh > RIDE_FILTER.maxSpeedKmh) continue;
     accepted.push(point);

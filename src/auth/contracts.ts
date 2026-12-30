@@ -82,6 +82,16 @@ export const motorcyclePhotoSchema = z.strictObject({
   path: z.string().regex(/^photos\/[0-9a-f-]{36}\/content\?expires=\d+&signature=[A-Za-z0-9_-]+$/),
 }).readonly();
 export const motorcyclePhotosSchema = z.array(motorcyclePhotoSchema).readonly();
+export const PROFILE_NAME_MAX = 60;
+export const profileRequestSchema = z.strictObject({ displayName: z.string().trim().max(PROFILE_NAME_MAX) }).readonly();
+export const profileSchema = z.strictObject({
+  displayName: z.string().nullable(),
+  avatarPath: z.string().regex(/^avatars\/[0-9a-f-]{36}\/content\?expires=\d+&signature=[A-Za-z0-9_-]+$/).nullable(),
+}).readonly();
+export const garageBackupResponseSchema = z.strictObject({
+  backup: z.strictObject({ schemaVersion: z.number().int(), data: z.unknown(), updatedAt: z.iso.datetime() }).readonly().nullable(),
+}).readonly();
+export const garageBackupSavedSchema = z.strictObject({ updatedAt: z.iso.datetime() }).readonly();
 const expoPushTokenSchema = z.string().regex(/^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]+\]$/);
 export const pushDeviceRequestSchema = z.strictObject({ token: expoPushTokenSchema }).readonly();
 export const pushDeviceResponseSchema = z.strictObject({ token: expoPushTokenSchema }).readonly();
@@ -97,4 +107,5 @@ export type ConditionReportRequest = z.infer<typeof conditionReportRequestSchema
 export type RideRequest = z.infer<typeof rideRequestSchema>;
 export type PhotoContentType = typeof PHOTO_CONTENT_TYPES[number];
 export type MotorcyclePhoto = z.infer<typeof motorcyclePhotoSchema>;
+export type AccountProfile = z.infer<typeof profileSchema>;
 export type AuthMode = 'login' | 'register';

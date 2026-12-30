@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Button, Dialog, HelperText, Portal, Text, useTheme } from 'react-native-paper';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountApi } from '@/src/auth/runtime';
-import { RideStats } from '@/src/components/RideStats';
+import { LiveRideStats } from '@/src/components/LiveRideStats';
+import { RideHistory } from '@/src/components/RideHistory';
 import { RouteMap } from '@/src/components/RouteMap';
 import { SectionTitle } from '@/src/components/SectionTitle';
 import { useVehicleChoices, VehicleChoiceList } from '@/src/components/VehicleChoiceList';
-import { formatRideDistance, summarizeRide } from '@/src/domain/ride';
-import { isRideTrackingRunning, startRideTracking, stopRideTracking, type RideTrackingMode } from '@/src/services/ride-tracking';
+import { formatRideDistance } from '@/src/domain/ride';
+import { disableAutoTrack, resumeAutoTrack } from '@/src/services/auto-trip';
+import { startRideTracking, stopRideTracking, type RideTrackingMode } from '@/src/services/ride-tracking';
 import { useAppStore } from '@/src/store/app.store';
 import { LAYOUT, RADII, SPACING } from '@/src/theme/theme';
 
@@ -31,28 +33,19 @@ export default function RideScreen() {
   const [error, setError] = useState('');
   const [finishVisible, setFinishVisible] = useState(false);
   const [discardVisible, setDiscardVisible] = useState(false);
-  const [now, setNow] = useState(() => new Date().toISOString());
   const muted = { color: theme.colors.onSurfaceVariant };
 
   const selected = choices.find((choice) => choice.motorcycleId === selectedId) ?? choices[0];
 
+  const resuming = activeRide !== undefined && mode === undefined;
   useEffect(() => {
-    if (!activeRide) return;
-    const timer = setInterval(() => setNow(new Date().toISOString()), 1000);
-    return () => clearInterval(timer);
-  }, [activeRide]);
+    if (!resuming) return;
+    void startRideTracking().then(setMode).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : 'Rekaman ride tidak dapat dilanjutkan.');
+    });
+  }, [resuming]);
 
-  useEffect(() => {
-    if (!activeRide || mode) return;
-    void (async () => {
-      try {
-        if (!(await isRideTrackingRunning())) setMode(await startRideTracking());
-        else setMode('background');
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Rekaman ride tidak dapat dilanjutkan.');
-      }
-    })();
-  }, [activeRide, mode]);
+  const resumeAutoTrips = () => { void resumeAutoTrack().catch(() => undefined); };
 
   const start = async () => {
     if (!selected || busy) return;
@@ -62,6 +55,7 @@ export default function RideScreen() {
       const nextMode = await startRideTracking();
       startRide({ motorcycleId: selected.motorcycleId, motorcycleName: selected.motorcycleName, shared: selected.shared });
       setMode(nextMode);
+      await disableAutoTrack();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Ride belum dapat dimulai.');
     } finally {
@@ -90,6 +84,7 @@ export default function RideScreen() {
       }
     }
     const rideId = finishRide(odometerUpdated);
+    resumeAutoTrips();
     setFinishVisible(false);
     setBusy(false);
     if (rideId) router.replace({ pathname: '/ride/[id]', params: { id: rideId, ...(odometerUpdated === addToOdometer ? {} : { syncFailed: '1' }) } });
@@ -100,6 +95,7 @@ export default function RideScreen() {
     try {
       await stopRideTracking();
       discardRide();
+      resumeAutoTrips();
       setDiscardVisible(false);
       setMode(undefined);
     } catch {
@@ -110,7 +106,7 @@ export default function RideScreen() {
   };
 
   if (activeRide) {
-    const summary = summarizeRide(activeRide, now);
+    const distance = formatRideDistance(activeRide.distanceMeters / 1000);
     const roundedKm = Math.round(activeRide.distanceMeters / 1000);
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: theme.colors.background }]}>
@@ -123,8 +119,8 @@ export default function RideScreen() {
         </View>
         <RouteMap live points={activeRide.points} style={[styles.liveMap, { height: Math.max(240, height * 0.42) }]} />
         <ScrollView contentContainerStyle={[styles.livePanel, { paddingBottom: Math.max(insets.bottom, SPACING.xl) }]}>
-          <RideStats summary={summary} />
-          {mode === 'foreground' ? <HelperText type="info" visible>Izin lokasi latar belakang belum diberikan, jadi biarkan aplikasi tetap terbuka selama ride.</HelperText> : null}
+          <LiveRideStats ride={activeRide} />
+          {mode === 'foreground' ? <HelperText type="info" visible>Rekaman saat layar mati belum aktif di HP ini, jadi biarkan aplikasi tetap terbuka selama ride.</HelperText> : null}
           {error ? <HelperText type="error" visible accessibilityRole="alert">{error}</HelperText> : null}
           <Button mode="contained" icon="flag-checkered" disabled={busy} onPress={() => setFinishVisible(true)} contentStyle={styles.bigButton}>Selesai</Button>
           <Button textColor={theme.colors.error} disabled={busy} onPress={() => setDiscardVisible(true)} contentStyle={styles.button}>Buang ride</Button>
@@ -136,8 +132,8 @@ export default function RideScreen() {
             <Dialog.Content>
               <Text variant="bodyMedium">
                 {activeRide.shared
-                  ? `${formatRideDistance(summary.distanceKm)} km tercatat. Tambahkan ${roundedKm.toLocaleString('id-ID')} km ke odometer kendaraan bersama ${activeRide.motorcycleName}? Semua anggota akan melihat perubahannya.`
-                  : `${formatRideDistance(summary.distanceKm)} km tercatat. Tambahkan ${roundedKm.toLocaleString('id-ID')} km ke odometer ${activeRide.motorcycleName}?`}
+                  ? `${distance} km tercatat. Tambahkan ${roundedKm.toLocaleString('id-ID')} km ke odometer kendaraan bersama ${activeRide.motorcycleName}? Semua anggota akan melihat perubahannya.`
+                  : `${distance} km tercatat. Tambahkan ${roundedKm.toLocaleString('id-ID')} km ke odometer ${activeRide.motorcycleName}?`}
               </Text>
             </Dialog.Content>
             <Dialog.Actions style={styles.dialogActions}>
@@ -170,10 +166,16 @@ export default function RideScreen() {
 
         <View style={[styles.note, { backgroundColor: theme.colors.surfaceVariant }]}>
           <MaterialCommunityIcons name="map-marker-radius-outline" size={20} color={theme.colors.onSurface} />
-          <Text variant="bodySmall" style={styles.copy}>Izinkan lokasi "Selalu" agar ride tetap terekam saat layar mati. Tanpa itu, biarkan aplikasi terbuka selama ride.</Text>
+          <Text variant="bodySmall" style={styles.copy}>
+            {Platform.OS === 'android'
+              ? 'Ride tetap terekam saat layar mati, dan mematikan layar juga membuat HP lebih adem. Kalau rekaman sering berhenti sendiri, atur baterai Kilora ke "Tidak dibatasi".'
+              : 'Izinkan lokasi "Selalu" agar ride tetap terekam saat layar mati. Tanpa itu, biarkan aplikasi terbuka selama ride.'}
+          </Text>
         </View>
+        {Platform.OS === 'android' ? <Button icon="open-in-new" onPress={() => { void Linking.openSettings().catch(() => setError('Pengaturan HP tidak dapat dibuka.')); }} contentStyle={styles.button} style={styles.back}>Buka pengaturan aplikasi</Button> : null}
         {error ? <HelperText type="error" visible accessibilityRole="alert">{error}</HelperText> : null}
         <Button mode="contained" icon="play" loading={busy} disabled={busy || !selected} onPress={() => { void start(); }} contentStyle={styles.bigButton} style={styles.startButton}>Mulai ride</Button>
+        <RideHistory />
       </ScrollView>
     </SafeAreaView>
   );

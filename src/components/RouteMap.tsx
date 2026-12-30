@@ -1,13 +1,15 @@
-import { useMemo } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Camera, GeoJSONSource, Layer, Map, NativeUserLocation, type LngLat, type LngLatBounds } from '@maplibre/maplibre-react-native';
-import { useTheme } from 'react-native-paper';
+import { useEffect, useMemo, useState } from 'react';
+import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Camera, GeoJSONSource, Layer, Map, type LngLat, type LngLatBounds } from '@maplibre/maplibre-react-native';
+import { Text, useTheme } from 'react-native-paper';
 import type { RidePoint } from '@/src/domain/ride';
-import { RADII, maintenanceStatusColors } from '@/src/theme/theme';
+import { RADII, SPACING, maintenanceStatusColors } from '@/src/theme/theme';
 
 // OpenFreeMap: free OpenStreetMap vector tiles, no API key or billing account.
 const MAP_STYLES = { dark: 'https://tiles.openfreemap.org/styles/dark', light: 'https://tiles.openfreemap.org/styles/positron' } as const;
 const EDGE_PADDING = { top: 48, right: 48, bottom: 48, left: 48 };
+const LIVE_FRAMES_PER_SECOND = 30;
 
 type RouteMapProps = { readonly points: readonly RidePoint[]; readonly live?: boolean; readonly style?: StyleProp<ViewStyle> };
 
@@ -17,8 +19,20 @@ function boundsOf(coordinates: readonly LngLat[]): LngLatBounds {
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
+function useAppVisible() {
+  const [visible, setVisible] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => setVisible(state !== 'background'));
+    return () => listener.remove();
+  }, []);
+  return visible;
+}
+
+// A live map draws only from recorded points: MapLibre's own location puck runs a second GPS client and redraws
+// constantly, which overheats phones on long rides. It is also unmounted while the app is in the background.
 export function RouteMap({ points, live = false, style }: RouteMapProps) {
   const theme = useTheme();
+  const visible = useAppVisible();
   const status = maintenanceStatusColors(theme.dark);
   const coordinates = useMemo(() => points.map(({ latitude, longitude }): LngLat => [longitude, latitude]), [points]);
   const first = coordinates[0];
@@ -33,29 +47,36 @@ export function RouteMap({ points, live = false, style }: RouteMapProps) {
     ] : [],
   }), [first, last]);
 
+  if (live && (!last || !visible)) return (
+    <View style={[styles.frame, styles.waiting, { backgroundColor: theme.colors.surfaceVariant }, style]}>
+      <MaterialCommunityIcons name="crosshairs-gps" size={28} color={theme.colors.onSurfaceVariant} />
+      <Text variant="bodySmall" accessibilityLiveRegion="polite" style={[styles.waitingText, { color: theme.colors.onSurfaceVariant }]}>Mencari sinyal GPS. Di dalam ruangan bisa lebih lama.</Text>
+    </View>
+  );
+
   return (
     <View style={[styles.frame, { backgroundColor: theme.colors.surfaceVariant }, style]}>
       <Map
         style={StyleSheet.absoluteFill}
         mapStyle={theme.dark ? MAP_STYLES.dark : MAP_STYLES.light}
         androidView="texture"
+        preferredFramesPerSecond={live ? LIVE_FRAMES_PER_SECOND : undefined}
         logo={false}
         compass={false}
         touchRotate={false}
         touchPitch={false}
       >
-        {live
-          ? <Camera trackUserLocation="default" zoom={16} />
+        {live && last
+          ? <Camera center={last} zoom={16} duration={500} easing="ease" />
           : hasRoute
             ? <Camera bounds={boundsOf(coordinates)} padding={EDGE_PADDING} duration={0} />
             : last ? <Camera center={last} zoom={15} duration={0} /> : null}
-        {live ? <NativeUserLocation /> : null}
         {hasRoute ? (
           <GeoJSONSource id="route" data={route}>
             <Layer id="route-line" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': theme.colors.primary, 'line-width': 5 }} />
           </GeoJSONSource>
         ) : null}
-        {!live && hasRoute ? (
+        {live || hasRoute ? (
           <GeoJSONSource id="route-ends" data={ends}>
             <Layer
               id="route-ends"
@@ -76,4 +97,6 @@ export function RouteMap({ points, live = false, style }: RouteMapProps) {
 
 const styles = StyleSheet.create({
   frame: { overflow: 'hidden', borderRadius: RADII.card },
+  waiting: { alignItems: 'center', justifyContent: 'center', gap: SPACING.sm, padding: SPACING.lg },
+  waitingText: { textAlign: 'center' },
 });

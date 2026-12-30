@@ -7,7 +7,8 @@ import { MotorcycleCard } from '@/src/components/MotorcycleCard';
 import { Screen } from '@/src/components/Screen';
 import { ScreenHeader } from '@/src/components/ScreenHeader';
 import { SectionTitle } from '@/src/components/SectionTitle';
-import { SharedMotorcycleCard } from '@/src/components/SharedMotorcycleCard';
+import { AccountVehicles } from '@/src/components/AccountVehicles';
+import { useLocalGarageVisible } from '@/src/auth/useLocalGarageVisible';
 import { useSharedMotorcycles } from '@/src/auth/useSharedMotorcycles';
 import { useAppStore } from '@/src/store/app.store';
 import { CARD_SHADOW, LAYOUT, RADII, SPACING } from '@/src/theme/theme';
@@ -20,14 +21,16 @@ export default function GarageScreen() {
   const motorcycles = useAppStore((state) => state.motorcycles);
   const activeId = useAppStore((state) => state.activeMotorcycleId);
   const setActive = useAppStore((state) => state.setActiveMotorcycle);
-  const shared = useSharedMotorcycles();
+  const account = useSharedMotorcycles();
+  const localVisible = useLocalGarageVisible();
+  const accountOnly = motorcycles.length === 0 && account.motorcycles.length > 0;
   const surface = [styles.surface, CARD_SHADOW, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }];
 
   return (
     <Screen>
       <ScreenHeader icon="garage-variant" title="Garasi" description="Pilih kendaraan aktif atau buka detail kendaraan." />
 
-      {motorcycles.length > 0 ? (
+      {!localVisible || accountOnly ? null : motorcycles.length > 0 ? (
         <>
           <View style={[surface, styles.summary]}>
             <View style={styles.summaryCopy}>
@@ -73,19 +76,17 @@ export default function GarageScreen() {
         </View>
       )}
 
-      {shared.signedIn && (shared.motorcycles.length > 0 || shared.message) ? (
-        <>
-          <SectionTitle description="Dari akun kamu, bukan tersimpan di perangkat. Perubahan terlihat oleh semua anggota." action="Kelola" onAction={() => router.push('/account?panel=shared')}>Kendaraan bersama</SectionTitle>
-          {shared.message ? <Text variant="bodySmall" style={{ color: theme.colors.error }}>{shared.message}</Text> : null}
-          <View style={[styles.list, wide && styles.listWide]}>
-            {shared.motorcycles.map((motorcycle) => (
-              <View key={motorcycle.id} style={[styles.item, wide && styles.itemWide]}>
-                <SharedMotorcycleCard motorcycle={motorcycle} onPress={() => router.push({ pathname: '/shared/[id]', params: { id: motorcycle.id } })} />
-              </View>
-            ))}
-          </View>
-        </>
+      {!localVisible && account.motorcycles.length === 0 && !account.message ? (
+        <View style={surface}>
+          <EmptyState
+            icon="garage-open-variant"
+            title={account.loading ? 'Memuat kendaraan akun' : 'Belum ada kendaraan di akun'}
+            description="Tambah kendaraan ke akun, atau aktifkan lagi garasi lokal di tab Akun."
+          />
+        </View>
       ) : null}
+      <AccountVehicles account={account} canAdd />
+      {localVisible && accountOnly ? <Button icon="plus" onPress={() => router.push('/motorcycle/add')} contentStyle={styles.buttonContent} style={styles.add}>Tambah kendaraan di perangkat</Button> : null}
     </Screen>
   );
 }

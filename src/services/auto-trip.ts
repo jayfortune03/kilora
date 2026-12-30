@@ -32,6 +32,8 @@ export async function enableAutoTrack(): Promise<void> {
   if (!(await Location.requestForegroundPermissionsAsync()).granted) throw new Error('Izin lokasi belum diberikan.');
   if (!(await Location.requestBackgroundPermissionsAsync()).granted) throw new Error('Pilih izin lokasi "Selalu" agar perjalanan bisa terdeteksi saat aplikasi tertutup.');
   await requestNotificationPermission().catch(() => false);
+  // A manual ride owns the GPS: Android drops fixes when two location tasks run at once. Resumed after the ride.
+  if (useAppStore.getState().activeRide) return;
   if (await Location.hasStartedLocationUpdatesAsync(AUTO_TRIP_TASK)) return;
   await Location.startLocationUpdatesAsync(AUTO_TRIP_TASK, {
     accuracy: Location.Accuracy.High,

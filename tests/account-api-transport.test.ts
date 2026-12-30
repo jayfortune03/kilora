@@ -39,6 +39,13 @@ describe('account API transport', () => {
         uploaderEmail: 'rider@example.com',
         path: 'photos/ffffffff-ffff-4fff-8fff-ffffffffffff/content?expires=1893456000&signature=abc_DEF-1',
       };
+      if (path.endsWith('/garage-backup')) {
+        return Response.json(request.method === 'PUT' ? { updatedAt: '2030-01-04T00:00:00.000Z' } : { backup: null });
+      }
+      if (request.method === 'DELETE' && path.endsWith('/profile/avatar')) return new Response(null, { status: 204 });
+      if (path.endsWith('/profile') || path.endsWith('/profile/avatar')) {
+        return Response.json({ displayName: 'Budi', avatarPath: 'avatars/99999999-9999-4999-8999-999999999999/content?expires=1893456000&signature=abc_DEF-1' });
+      }
       if (path.endsWith('/rides')) {
         return Response.json({ motorcycleId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', odometerKm: 479 }, { status: 201 });
       }
@@ -95,12 +102,20 @@ describe('account API transport', () => {
     const photos = await api.listPhotos('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
     const uploaded = await api.uploadPhoto('cccccccc-cccc-4ccc-8ccc-cccccccccccc', new Blob(['jpeg-bytes']), 'image/jpeg');
     await api.deletePhoto('cccccccc-cccc-4ccc-8ccc-cccccccccccc', uploaded.id);
+    const profile = await api.getProfile();
+    await api.updateProfile('  Budi  ');
+    await api.uploadAvatar(new Blob(['avatar-bytes']), 'image/png');
+    await api.deleteAvatar();
+    const backup = await api.getGarageBackup();
+    await api.saveGarageBackup(1, { motorcycles: [] });
 
     expect(acceptedMotorcycleId).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
     expect(invitationId).toBe('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
     expect(report.id).toBe('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
     expect(pushToken).toBe('ExponentPushToken[expo-token]');
     expect(odometerKm).toBe(479);
+    expect(profile.displayName).toBe('Budi');
+    expect(backup).toBeNull();
     expect(photos.map((photo) => photo.path)).toEqual([uploaded.path]);
 
     expect(requests).toEqual([
@@ -142,6 +157,12 @@ describe('account API transport', () => {
       { method: 'GET', path: '/api/v1/motorcycles/cccccccc-cccc-4ccc-8ccc-cccccccccccc/photos', authorization: 'Bearer access-token' },
       { method: 'POST', path: '/api/v1/motorcycles/cccccccc-cccc-4ccc-8ccc-cccccccccccc/photos', authorization: 'Bearer access-token', body: 'image/jpeg:jpeg-bytes' },
       { method: 'DELETE', path: '/api/v1/motorcycles/cccccccc-cccc-4ccc-8ccc-cccccccccccc/photos/ffffffff-ffff-4fff-8fff-ffffffffffff', authorization: 'Bearer access-token' },
+      { method: 'GET', path: '/api/v1/profile', authorization: 'Bearer access-token' },
+      { method: 'PUT', path: '/api/v1/profile', authorization: 'Bearer access-token', body: { displayName: 'Budi' } },
+      { method: 'PUT', path: '/api/v1/profile/avatar', authorization: 'Bearer access-token', body: 'image/png:avatar-bytes' },
+      { method: 'DELETE', path: '/api/v1/profile/avatar', authorization: 'Bearer access-token' },
+      { method: 'GET', path: '/api/v1/garage-backup', authorization: 'Bearer access-token' },
+      { method: 'PUT', path: '/api/v1/garage-backup', authorization: 'Bearer access-token', body: { schemaVersion: 1, data: { motorcycles: [] } } },
     ]);
   });
 });

@@ -11,14 +11,14 @@ Optional account layer talking to `../bike-maintenance-api` (distinct domain; sc
 | Token lifecycle | `session.ts` | Access token in memory, refresh token via `refresh-token-storage(.web).ts`, single refresh flight, generation guard against stale accounts |
 | HTTP | `transport.ts` | ky, 15s timeout (60s uploads), `apiUrl(path)` resolves against `EXPO_PUBLIC_API_BASE_URL` |
 | Errors | `errors.ts` | `ApiClientError(kind: http/network/configuration)`, `SessionExpiredError`, `StaleSessionError` |
-| Shared motorcycle list | `useSharedMotorcycles.ts` | Refreshes on focus and app foreground |
+| Shared motorcycle list | `useSharedMotorcycles.ts` | Refreshed through `useLiveRefresh.ts`: focus, app foreground, push, every 30 s |
 | Singletons | `runtime.ts` | `authSession`, `accountApi` |
 | Session in React | `AuthProvider.tsx` | `useAuthSnapshot()` status: `signed-in`/`signed-out`/`unavailable`/loading |
 | Local -> account copy | `../import/` | `LocalImportRunner` + `ImportLedger` use `accountApi`; ledger prevents double uploads |
 
 ## SERVER COUPLING
 - Ride odometer for shared vehicles: `accountApi.recordRide(id, { distanceKm <= 2000, startedAt, endedAt })`; on failure the ride stays local with `odometerAddedKm = 0`.
-- Pending API work: migration `20261225000000_sharing_rides_photos` (invitations, condition reports, push devices, rides, photos) is not yet applied to the real database, so those endpoints fail until it is.
+- Profile name and avatar come from `/profile`, separate from the login payload: `sessionUserSchema` is strict, so adding fields to `user` would lock out installed apps. The endpoints need API migration `20261230000000_user_profile`; older servers answer 404 and the UI falls back to the email.
 
 ## CONVENTIONS
 - Every async UI call checks `authSession.accountId` after await and drops results from a previous account.

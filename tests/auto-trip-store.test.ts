@@ -16,7 +16,7 @@ const lastFix = start + 15 * 15_000;
 beforeEach(() => {
   useAppStore.setState({
     motorcycles: [car], odometerLogs: [], rides: [], activeRide: undefined, autoTrip: EMPTY_AUTO_TRIP, pendingTrips: [],
-    preferences: { themeMode: 'dark', useMotorcycleAccent: false, autoTrack: true, oilReminders: {} },
+    preferences: { themeMode: 'dark', useMotorcycleAccent: false, hideLocalGarage: false, autoTrack: true, oilReminders: {} },
   });
 });
 

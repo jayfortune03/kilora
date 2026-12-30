@@ -2,11 +2,13 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { mmkvStorage } from '@/src/storage/adapter';
 import { CURRENT_SCHEMA_VERSION, migratePersistedState } from '@/src/storage/migrations';
+import { throttleTrackWrites } from '@/src/storage/track-persist';
 import { createRulesForMotorcycle } from '@/src/data/maintenance/templates';
 import { deleteRemindersWithIntegrations, updateReminderWithIntegrations } from '@/src/services/reminder-coordinator';
 import { cancelOilReminder, cancelOilReminders } from '@/src/services/oil-reminder-notifications';
 import { persistMotorcyclePhoto, removeMotorcyclePhoto } from '@/src/services/motorcycle-photo';
 import { isBeforeToday } from '@/src/domain/date';
+import { mergeGarageBackup, type GarageBackup } from '@/src/domain/garage-backup';
 import { appendRidePoints, type ActiveRide, type Ride, type RideMotorcycle, type RidePoint } from '@/src/domain/ride';
 import { advanceAutoTrip, EMPTY_AUTO_TRIP, expireAutoTrip, type AutoPoint, type AutoTripState, type DetectedTrip } from '@/src/domain/auto-trip';
 import type { MaintenanceLog, MaintenanceRule, Motorcycle, OdometerLog, OilReminderPreference, Reminder, ThemeMode, UserPreferences } from '@/src/domain/types';
@@ -30,6 +32,7 @@ interface AppState {
   removeGalleryPhoto: (id: string, uri: string) => void;
   deleteMotorcycle: (id: string) => Promise<void>;
   setActiveMotorcycle: (id: string) => void;
+  restoreGarage: (backup: GarageBackup) => number;
   updateOdometer: (motorcycleId: string, value: number) => void;
   updateMaintenanceRule: (id: string, changes: Partial<MaintenanceRule>) => void;
   addCustomRule: (input: Pick<MaintenanceRule, 'motorcycleId' | 'title' | 'intervalKm' | 'intervalDays' | 'lastCompletedKm' | 'lastCompletedAt'>) => void;
@@ -39,6 +42,8 @@ interface AppState {
   deleteReminder: (id: string) => void;
   setThemeMode: (themeMode: ThemeMode) => void;
   setUseMotorcycleAccent: (value: boolean) => void;
+  setHideLocalGarage: (value: boolean) => void;
+  setGarageSync: (garageSync: NonNullable<UserPreferences['garageSync']>) => void;
   setOilReminderEnabled: (ruleId: string, enabled: boolean) => Promise<void>;
   updateOilReminderPreference: (ruleId: string, preference?: OilReminderPreference) => void;
   resetData: () => Promise<void>;
@@ -47,15 +52,18 @@ interface AppState {
   finishRide: (addToOdometer: boolean) => string | undefined;
   discardRide: () => void;
   deleteRide: (id: string) => void;
+  setRidePlaces: (id: string, places: Pick<Ride, 'startPlace' | 'destinationPlace'>) => void;
   setAutoTrack: (enabled: boolean) => void;
   recordAutoTripPoints: (points: readonly AutoPoint[], now?: number) => DetectedTrip[];
   confirmTrip: (tripId: string, vehicle: RideMotorcycle, addToOdometer: boolean) => string | undefined;
   dismissTrip: (tripId: string) => void;
 }
 
+type PersistedState = Pick<AppState, 'schemaVersion' | 'motorcycles' | 'activeMotorcycleId' | 'odometerLogs' | 'maintenanceRules' | 'maintenanceLogs' | 'reminders' | 'rides' | 'activeRide' | 'autoTrip' | 'pendingTrips' | 'preferences'>;
+
 const MAX_PENDING_TRIPS = 20;
 
-const initialPreferences: UserPreferences = { themeMode: 'dark', useMotorcycleAccent: false, autoTrack: false, oilReminders: {} };
+const initialPreferences: UserPreferences = { themeMode: 'dark', useMotorcycleAccent: false, hideLocalGarage: false, autoTrack: false, oilReminders: {} };
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 function withoutOilReminders(preferences: UserPreferences, ruleIds: readonly string[]): UserPreferences {
@@ -140,6 +148,11 @@ export const useAppStore = create<AppState>()(persist((set, get) => {
     });
   },
   setActiveMotorcycle: (id) => set({ activeMotorcycleId: id }),
+  restoreGarage: (backup) => {
+    const { restored, ...garage } = mergeGarageBackup(get(), backup);
+    if (restored.length > 0) set((state) => ({ ...garage, activeMotorcycleId: state.activeMotorcycleId ?? restored[0] }));
+    return restored.length;
+  },
   updateOdometer: (motorcycleId, value) => set((state) => {
     const now = new Date().toISOString();
     return {
@@ -184,6 +197,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => {
   deleteReminder: (id) => set((state) => ({ reminders: state.reminders.filter((reminder) => reminder.id !== id) })),
   setThemeMode: (themeMode) => set((state) => ({ preferences: { ...state.preferences, themeMode } })),
   setUseMotorcycleAccent: (value) => set((state) => ({ preferences: { ...state.preferences, useMotorcycleAccent: value } })),
+  setHideLocalGarage: (value) => set((state) => ({ preferences: { ...state.preferences, hideLocalGarage: value } })),
+  setGarageSync: (garageSync) => set((state) => ({ preferences: { ...state.preferences, garageSync } })),
   setOilReminderEnabled: async (ruleId, enabled) => {
     if (enabled) {
       set((state) => ({ preferences: { ...state.preferences, oilReminders: { ...state.preferences.oilReminders, [ruleId]: { enabled: true } } } }));
@@ -235,6 +250,7 @@ export const useAppStore = create<AppState>()(persist((set, get) => {
   },
   discardRide: () => set({ activeRide: undefined }),
   deleteRide: (id) => set((state) => ({ rides: state.rides.filter((ride) => ride.id !== id) })),
+  setRidePlaces: (id, places) => set((state) => ({ rides: state.rides.map((ride) => ride.id === id ? { ...ride, ...places } : ride) })),
   setAutoTrack: (enabled) => set((state) => ({ preferences: { ...state.preferences, autoTrack: enabled }, autoTrip: EMPTY_AUTO_TRIP })),
   recordAutoTripPoints: (points, now = Date.now()) => {
     const state = get();
@@ -259,9 +275,9 @@ export const useAppStore = create<AppState>()(persist((set, get) => {
 });
 }, {
   name: 'motorcycle-care-state',
-  storage: createJSONStorage(() => mmkvStorage),
+  storage: throttleTrackWrites(createJSONStorage<PersistedState>(() => mmkvStorage)),
   version: CURRENT_SCHEMA_VERSION,
-  migrate: (persistedState, version) => migratePersistedState(persistedState, version) as Partial<AppState>,
+  migrate: (persistedState, version) => migratePersistedState(persistedState, version) as PersistedState,
   partialize: (state) => ({ schemaVersion: state.schemaVersion, motorcycles: state.motorcycles, activeMotorcycleId: state.activeMotorcycleId, odometerLogs: state.odometerLogs, maintenanceRules: state.maintenanceRules, maintenanceLogs: state.maintenanceLogs, reminders: state.reminders, rides: state.rides, activeRide: state.activeRide, autoTrip: state.autoTrip, pendingTrips: state.pendingTrips, preferences: state.preferences }),
 }));
 

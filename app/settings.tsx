@@ -80,6 +80,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
+      <Button icon="arrow-left" onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/account'); }} contentStyle={styles.button} style={styles.back}>Kembali</Button>
       <ScreenHeader icon="cog-outline" title="Pengaturan" description="Atur tampilan, izin perangkat, dan data lokal." />
 
       <View style={[styles.grid, wide && styles.gridWide]}>
@@ -144,7 +145,7 @@ export default function SettingsScreen() {
               <View style={[styles.rowIcon, { backgroundColor: theme.colors.surfaceVariant }]}><MaterialCommunityIcons name="shield-lock-outline" size={22} color={theme.colors.onSurfaceVariant} /></View>
               <View style={styles.copy}>
                 <Text variant="titleSmall">Privasi lokal</Text>
-                <Text variant="bodyMedium" style={[muted, styles.detail]}>Garasi tetap tersimpan di perangkat. Tidak ada data yang dikirim tanpa konfirmasi Anda.</Text>
+                <Text variant="bodyMedium" style={[muted, styles.detail]}>Garasi tersimpan di perangkat. Data motor baru ikut ke akun setelah kamu mengaktifkan Sync data motor.</Text>
               </View>
             </View>
           </View>
@@ -174,16 +175,6 @@ export default function SettingsScreen() {
         {autoTrackError ? <Text variant="bodyMedium" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.message, { color: theme.colors.error }]}>{autoTrackError}</Text> : null}
       </View>
 
-      <SectionTitle description="Opsional: akses kendaraan bersama atau salin kendaraan pilihan.">Akun</SectionTitle>
-      <View style={[surface, styles.dataCard]}>
-        <View style={[styles.rowIcon, { backgroundColor: theme.colors.primaryContainer }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><MaterialCommunityIcons name="account-circle-outline" size={22} color={theme.colors.onPrimaryContainer} /></View>
-        <View style={styles.dataCopy}>
-          <Text variant="titleMedium">Akun & garasi bersama</Text>
-          <Text variant="bodyMedium" style={[muted, styles.detail]}>Masuk untuk memilih garasi bersama atau salinan kendaraan lokal.</Text>
-        </View>
-        <Button mode="contained" icon="arrow-right" onPress={() => router.push('/account')} contentStyle={styles.button}>Buka akun</Button>
-      </View>
-
       <SectionTitle description="Tindakan ini menghapus seluruh catatan dari perangkat.">Data aplikasi</SectionTitle>
       <View style={[surface, styles.dataCard]}>
         <View style={styles.dataCopy}>
@@ -193,7 +184,7 @@ export default function SettingsScreen() {
         <Button mode="outlined" textColor={theme.colors.error} onPress={() => setResetVisible(true)} contentStyle={styles.button}>Reset data aplikasi</Button>
       </View>
 
-      <Text variant="bodySmall" style={[styles.about, muted]}>Kilora menyimpan Garasi di perangkat. Salinan ke akun selalu opsional dan memerlukan konfirmasi.</Text>
+      <Text variant="bodySmall" style={[styles.about, muted]}>Kilora menyimpan Garasi di perangkat. Sync ke akun selalu opsional.</Text>
 
       <Portal>
         <Dialog visible={resetVisible} onDismiss={() => { if (!resetting) setResetVisible(false); }} style={styles.dialog}>
@@ -240,6 +231,7 @@ const styles = StyleSheet.create({
   detail: { marginTop: SPACING.xs },
   divided: { marginTop: SPACING.xl, paddingTop: SPACING.xl, borderTopWidth: 1 },
   button: { minHeight: SPACING.touch },
+  back: { alignSelf: 'flex-start', marginBottom: SPACING.md, marginLeft: -SPACING.sm },
   deviceButton: { marginTop: SPACING.lg },
   message: { marginTop: SPACING.md },
   dataCard: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.lg },

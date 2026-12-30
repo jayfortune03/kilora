@@ -13,8 +13,8 @@ import { useAppStore } from '@/src/store/app.store';
 import { LAYOUT, RADII, SPACING, glassColors, maintenanceStatusColors, panelColors } from '@/src/theme/theme';
 
 type Tab = {
-  readonly name: 'index' | 'garage' | 'maintenance' | 'settings';
-  readonly href: '/' | '/garage' | '/maintenance' | '/settings';
+  readonly name: 'index' | 'garage' | 'maintenance' | 'account';
+  readonly href: '/' | '/garage' | '/maintenance' | '/account';
   readonly label: string;
   readonly activeIcon: keyof typeof MaterialCommunityIcons.glyphMap;
   readonly inactiveIcon: keyof typeof MaterialCommunityIcons.glyphMap;
@@ -26,9 +26,9 @@ const LEFT_TABS: readonly Tab[] = [
 ];
 const RIGHT_TABS: readonly Tab[] = [
   { name: 'maintenance', href: '/maintenance', label: 'Perawatan', activeIcon: 'wrench-clock', inactiveIcon: 'wrench-clock-outline' },
-  { name: 'settings', href: '/settings', label: 'Pengaturan', activeIcon: 'cog', inactiveIcon: 'cog-outline' },
+  { name: 'account', href: '/account', label: 'Akun', activeIcon: 'account-circle', inactiveIcon: 'account-circle-outline' },
 ];
-const TAB_NAMES = ['index', 'garage', 'maintenance', 'settings'] as const;
+const TAB_NAMES = ['index', 'garage', 'maintenance', 'account'] as const;
 const RIDE_BUTTON = 52;
 const SLOT_COUNT = 5;
 // Pager pages 0..3 map to bar slots 0, 1, 3, 4: slot 2 is the Ride button, which the lens passes under.
@@ -73,7 +73,7 @@ const TabBarButton = forwardRef<View, TabBarButtonProps>(function TabBarButton(
 function RideButton() {
   const theme = useTheme();
   const router = useRouter();
-  const activeRide = useAppStore((state) => state.activeRide);
+  const activeRide = useAppStore((state) => state.activeRide !== undefined);
   const panel = panelColors(theme);
 
   return (

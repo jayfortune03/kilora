@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Button, HelperText, Text, useTheme } from 'react-native-paper';
+import { useLocalGarageVisible } from '@/src/auth/useLocalGarageVisible';
 import { useSharedMotorcycles } from '@/src/auth/useSharedMotorcycles';
 import { MotorcycleVisual } from '@/src/components/MotorcycleVisual';
 import type { RideMotorcycle } from '@/src/domain/ride';
@@ -14,9 +15,10 @@ export type VehicleChoice = RideMotorcycle & { readonly detail: string; readonly
 
 export function useVehicleChoices() {
   const motorcycles = useAppStore((state) => state.motorcycles);
+  const localVisible = useLocalGarageVisible();
   const shared = useSharedMotorcycles();
   const choices: VehicleChoice[] = [
-    ...motorcycles.map((item) => ({ motorcycleId: item.id, motorcycleName: item.nickname, shared: false, local: item, detail: `${item.brand} ${item.model} · ${item.currentOdometer.toLocaleString('id-ID')} km` })),
+    ...(localVisible ? motorcycles : []).map((item) => ({ motorcycleId: item.id, motorcycleName: item.nickname, shared: false, local: item, detail: `${item.brand} ${item.model} · ${item.currentOdometer.toLocaleString('id-ID')} km` })),
     ...shared.motorcycles.map((item) => ({ motorcycleId: item.id, motorcycleName: item.name, shared: true, detail: `Bersama · ${membershipRoleLabel(item)} · ${item.odometerKm.toLocaleString('id-ID')} km` })),
   ];
   return { choices, loadingShared: shared.signedIn && shared.loading };

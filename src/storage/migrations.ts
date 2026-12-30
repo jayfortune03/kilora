@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 export function migratePersistedState(state: unknown, fromVersion: number, toVersion = CURRENT_SCHEMA_VERSION): unknown {
   let migrated = (state ?? {}) as Record<string, unknown>;
@@ -20,6 +20,10 @@ export function migratePersistedState(state: unknown, fromVersion: number, toVer
     if (version === 4) {
       const preferences = migrated.preferences && typeof migrated.preferences === 'object' ? migrated.preferences as Record<string, unknown> : {};
       migrated = { ...migrated, preferences: { ...preferences, autoTrack: false }, autoTrip: { candidate: [] }, pendingTrips: [], schemaVersion: 5 };
+    }
+    if (version === 5) {
+      const preferences = migrated.preferences && typeof migrated.preferences === 'object' ? migrated.preferences as Record<string, unknown> : {};
+      migrated = { ...migrated, preferences: { ...preferences, hideLocalGarage: false }, schemaVersion: 6 };
     }
   }
   return { ...migrated, schemaVersion: toVersion };
